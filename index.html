@@ -218,7 +218,11 @@ var DM = (function () {
     this.parts.push(p);
     return p;
   };
-  Builder.prototype.group = function (name, pivot, anim) { this.groups[name] = { pivot: pivot, anim: anim }; };
+  Builder.prototype.group = function (name, pivot, anim, parent) {
+    var g = { pivot: pivot, anim: anim };
+    if (parent) g.parent = parent;          // a joint inside another moving part (elbow in arm, knee in leg)
+    this.groups[name] = g;
+  };
 
   // head builders: (b, hz = head centre z, s = head size, R = recipe, front y offset)
   function eyes(b, x, y, z, s, R, id) {
@@ -387,14 +391,21 @@ var DM = (function () {
     // legs
     if (!R.half) {
       if (R.legs === 'human') {
-        b.group('leg', [0.17 * w, 0, hipZ], { swing: 24, speed: 1.6, axis: 'p', opposite: true, phase: 3.14, when: 'moving' });
-        b.add('leg', 'box', [0.17 * w, 0, hipZ / 2 + 0.05], [0.24 * w, 0.26 * w, hipZ - 0.1], legc, { group: 'leg', mirror: true });
-        b.add('leg.foot', 'box', [0.17 * w, -0.06, 0.06], [0.27 * w, 0.4, 0.12], '#1e1c22', { group: 'leg', mirror: true });
+        var kz = r3(hipZ * 0.5 + 0.03), lx = 0.17 * w;
+        b.group('leg', [lx, 0, hipZ], { swing: 24, speed: 1.6, axis: 'p', opposite: true, phase: 3.14, when: 'moving' });
+        b.group('shin', [lx, 0, kz], { swing: 30, speed: 1.6, axis: 'p', opposite: true, phase: 4.4, when: 'moving', bend: true }, 'leg');
+        b.add('leg', 'box', [lx, 0, r3((hipZ + kz) / 2)], [0.24 * w, 0.26 * w, r3(hipZ - kz + 0.02)], legc, { group: 'leg', mirror: true });
+        b.add('leg.knee', 'sphere', [lx, 0, kz], [0.25 * w, 0.27 * w, 0.2], shade(legc, 0.88), { group: 'shin', mirror: true });
+        b.add('leg.shin', 'box', [lx, 0, r3((0.1 + kz) / 2)], [0.22 * w, 0.24 * w, r3(kz - 0.1)], legc, { group: 'shin', mirror: true });
+        b.add('leg.foot', 'box', [lx, -0.06, 0.06], [0.27 * w, 0.4, 0.12], '#1e1c22', { group: 'shin', mirror: true });
       } else if (R.legs === 'horse') {
+        var hk = r3(hipZ * 0.5);
         b.group('leg', [0.18 * w, 0, hipZ], { swing: 22, speed: 1.6, axis: 'p', opposite: true, phase: 3.14, when: 'moving' });
+        b.group('shin', [0.18 * w, -0.01, hk], { swing: 28, speed: 1.6, axis: 'p', opposite: true, phase: 4.4, when: 'moving', bend: true }, 'leg');
         b.add('leg.thigh', 'box', [0.18 * w, -0.07, hipZ * 0.74], [0.28 * w, 0.32 * w, hipZ * 0.55], legc, { group: 'leg', mirror: true, rot: [0, -22, 0] });
-        b.add('leg.shin', 'box', [0.18 * w, 0.06, hipZ * 0.33], [0.17 * w, 0.18 * w, hipZ * 0.52], legc, { group: 'leg', mirror: true, rot: [0, 20, 0] });
-        b.add('leg.hoof', 'cyl', [0.18 * w, -0.02, 0.08], [0.24 * w, 0.26 * w, 0.16], '#1e1814', { group: 'leg', mirror: true });
+        b.add('leg.knee', 'sphere', [0.18 * w, -0.01, hk], [0.22 * w, 0.24 * w, 0.2], shade(legc, 0.85), { group: 'shin', mirror: true });
+        b.add('leg.shin', 'box', [0.18 * w, 0.06, hipZ * 0.33], [0.17 * w, 0.18 * w, hipZ * 0.52], legc, { group: 'shin', mirror: true, rot: [0, 20, 0] });
+        b.add('leg.hoof', 'cyl', [0.18 * w, -0.02, 0.08], [0.24 * w, 0.26 * w, 0.16], '#1e1814', { group: 'shin', mirror: true });
       } else if (R.legs === 'bird') {
         b.group('leg', [0.15 * w, 0, hipZ], { swing: 22, speed: 1.8, axis: 'p', opposite: true, phase: 3.14, when: 'moving' });
         b.add('leg', 'cyl', [0.15 * w, 0, hipZ / 2], [0.08, 0.08, hipZ], '#e0a020', { group: 'leg', mirror: true });
@@ -429,11 +440,15 @@ var DM = (function () {
       var al = R.arms === 'long' ? 1.75 : thin ? 1.1 : 1;
       var ax = 0.31 * w + 0.11 * Math.sqrt(w);
       var armc = clothes ? R.colors.cloth : R.colors.skin;
+      var ez = r3(shZ - 0.29 * al), aw = 0.18 * Math.sqrt(w), ad = 0.2 * Math.sqrt(w), lowc = R.extras.indexOf('short_sleeves') >= 0 ? R.colors.skin : armc;
       b.group('arm', [ax, 0, shZ], { swing: 18, speed: 1.4, axis: 'p', opposite: true });
-      b.add('arm', 'box', [ax, 0, shZ - 0.29 * al + 0.02], [0.18 * Math.sqrt(w), 0.2 * Math.sqrt(w), 0.6 * al], armc, { group: 'arm', mirror: true });
-      b.add('arm.hand', 'sphere', [ax, 0, shZ - 0.62 * al], [0.19, 0.19, 0.19], R.colors.skin, { group: 'arm', mirror: true });
+      b.group('forearm', [ax, 0, ez], { swing: -22, speed: 1.4, axis: 'p', opposite: true, phase: 1.6, bend: true }, 'arm');
+      b.add('arm', 'box', [ax, 0, r3((shZ + 0.03 + ez) / 2)], [aw, ad, r3(shZ + 0.03 - ez)], armc, { group: 'arm', mirror: true });
+      b.add('arm.elbow', 'sphere', [ax, 0, ez], [aw * 1.08, ad * 1.08, aw * 1.08], shade(armc, 0.86), { group: 'forearm', mirror: true });
+      b.add('arm.forearm', 'box', [ax, 0, r3(ez - 0.15 * al)], [aw * 0.92, ad * 0.92, r3(0.29 * al)], lowc, { group: 'forearm', mirror: true });
+      b.add('arm.hand', 'sphere', [ax, 0, shZ - 0.62 * al], [0.19, 0.19, 0.19], R.colors.skin, { group: 'forearm', mirror: true });
       if (R.arms === 'claws')
-        b.add('arm.claw', 'cone', [ax, -0.06, shZ - 0.76 * al], [0.05, 0.05, 0.16], '#ece6d6', { group: 'arm', mirror: true, rot: [0, 180, 0] });
+        b.add('arm.claw', 'cone', [ax, -0.06, shZ - 0.76 * al], [0.05, 0.05, 0.16], '#ece6d6', { group: 'forearm', mirror: true, rot: [0, 180, 0] });
     }
     if (R.extras.indexOf('cape') >= 0) {
       b.group('cape', [0, 0.2, shZ + 0.04], { swing: 5, speed: 0.8, axis: 'p' });
@@ -955,9 +970,14 @@ function build() {
     if (nodes[k]) return nodes[k];
     const g = groups[name] || {};
     const pv = (g.pivot || [0, 0, 0]).map(Number); if (mirrored) pv[0] = -pv[0];
-    const n = new THREE.Group(); n.position.set(pv[0], pv[1], pv[2]);
+    let holder = model;
+    const n = new THREE.Group();
+    if (g.parent && groups[g.parent] && g.parent !== name) {      // a joint inside another moving part
+      const par = groupNode(g.parent, mirrored); holder = par.n;
+      n.position.set(pv[0] - par.pv[0], pv[1] - par.pv[1], pv[2] - par.pv[2]);
+    } else n.position.set(pv[0], pv[1], pv[2]);
     const base = (g.rot || [0, 0, 0]).map(Number); if (mirrored) { base[0] = -base[0]; base[2] = -base[2]; }
-    setHpr(n, base[0], base[1], base[2]); model.add(n);
+    setHpr(n, base[0], base[1], base[2]); holder.add(n);
     if (g.anim) { const an = Object.assign({}, g.anim); if (mirrored && an.opposite) an.phase = (+an.phase || 0) + Math.PI; anims.push({ n, an, base, sgn: mirrored ? -1 : 1 }); }
     return (nodes[k] = { n, pv });
   }
@@ -1068,7 +1088,10 @@ function loop() {
     let ang;
     if (an.when === 'moving' && !S.walk) ang = 0;
     else if (an.spin !== undefined) ang = +an.spin * t;
-    else ang = (+an.swing || 20) * Math.sin(2 * Math.PI * (+an.speed || 1) * t + (+an.phase || 0));
+    else {
+      const w = Math.sin(2 * Math.PI * (+an.speed || 1) * t + (+an.phase || 0));
+      ang = (+an.swing || 20) * (an.bend ? Math.max(0, w) : w);      // "bend": knees and elbows only fold one way
+    }
     if (ax !== 1) ang *= a.sgn;
     base[ax] += ang;
     setHpr(a.n, base[0], base[1], base[2]);
